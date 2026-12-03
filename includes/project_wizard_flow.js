@@ -42,16 +42,12 @@
                     text: 'Select rows for bulk actions. The header checkbox applies to filtered rows on this view.'
                 },
                 {
-                    selector: 'th.item-number',
-                    text: 'Display order in the current view—updates when you filter, sort, or paginate.'
-                },
-                {
                     selector: 'th.account-col',
-                    text: 'Account(s) from QuickBooks. Editable; multiple accounts appear comma-separated.'
+                    text: 'Account name. Editable.'
                 },
                 {
                     selector: 'th.vendor-name',
-                    text: 'Vendor or subscription name. Editable on rows you can see.'
+                    text: 'Vendor name. Editable.'
                 },
                 {
                     selector: 'th.cost-per-period',
@@ -75,7 +71,39 @@
                 },
                 {
                     selector: 'th.row-status',
-                    text: 'Track review, keep, cancel, and renegotiate decisions for each vendor.'
+                    text: 'Status tracks review, cancellation, and renegotiation decisions for each vendor.'
+                },
+                {
+                    selector: 'th.row-status',
+                    text: 'Pending: not reviewed yet, or no decision recorded—use this until the team classifies the vendor.'
+                },
+                {
+                    selector: 'th.row-status',
+                    text: 'Question: needs a follow-up (stakeholder input, clarification, or discussion) before you commit to keep or cancel.'
+                },
+                {
+                    selector: 'th.row-status',
+                    text: 'Unknown: not enough context to decide—purpose, owner, or numbers are unclear.'
+                },
+                {
+                    selector: 'th.row-status',
+                    text: 'Keep: reviewed and you plan to continue this vendor or spend; no cancellation in progress.'
+                },
+                {
+                    selector: 'th.row-status',
+                    text: 'Mark for Cancellation: decision is to cancel; use the date field to track the target end. Open the AI guidance button for cancellation steps.'
+                },
+                {
+                    selector: 'th.row-status',
+                    text: 'Cancelled: cancellation is complete (or the contract ended); treat this spend as off for forward-looking savings.'
+                },
+                {
+                    selector: 'th.row-status',
+                    text: 'Mark for Renegotiation: you plan to renegotiate. Use the date under status for when you intend to finish. Open the AI guidance button for negotiation tips.'
+                },
+                {
+                    selector: 'th.row-status',
+                    text: 'Renegotiated: renegotiation is complete. Enter the annual savings; that amount is added to Confirmed Annual Savings.'
                 },
                 {
                     selector: '#togglePurposeColumnBtn',
@@ -97,8 +125,14 @@
                 {
                     selector: '#costCalculatorGrid tbody tr:not([hidden]) .vendor-raw-btn',
                     text: 'These are this vendor’s QuickBooks transactions. Use them to update the cost and frequency columns.'
+                },
+                {
+                    selector: '.cost-calculator-actions > .add-row-btn',
+                    text: 'Add Row creates a blank vendor line you can fill in manually when something is missing from import.'
                 }
             ];
+            var wizardCoachScrollBound = false;
+            var wizardCoachSyncHandler = null;
 
             function isPostCreateUploadWaiting() {
                 return postProjectCreateFlow.active && (
@@ -376,12 +410,27 @@
                     .catch(function() { return 0; });
             }
 
+            function wizardCurrentProjectId() {
+                return parseInt(postProjectCreateFlow.projectId, 10)
+                    || parseInt(typeof currentActiveProjectId !== 'undefined' ? currentActiveProjectId : 0, 10)
+                    || 0;
+            }
+
             function fetchHasPriorProjects() {
                 return postJson({ action: 'project_list' }).then(function(d) {
+                    var projects = Array.isArray(d.projects) ? d.projects : [];
+                    // Empty org: first project ever — nothing to copy purposes from.
+                    if (projects.length === 0) {
+                        postProjectCreateFlow.hasPriorProjects = false;
+                        return false;
+                    }
+                    var currentId = wizardCurrentProjectId();
                     var count = 0;
-                    (d.projects || []).forEach(function(p) {
+                    projects.forEach(function(p) {
                         var pid = parseInt(p.id, 10) || 0;
-                        if (pid > 0 && pid !== postProjectCreateFlow.projectId) count += 1;
+                        // Before create (currentId === 0), every listed project is a prior project.
+                        // After create, exclude the new project itself.
+                        if (pid > 0 && (currentId === 0 || pid !== currentId)) count += 1;
                     });
                     postProjectCreateFlow.hasPriorProjects = count > 0;
                     return postProjectCreateFlow.hasPriorProjects;
@@ -397,9 +446,11 @@
                 return postJson({ action: 'project_list' }).then(function(d) {
                     select.innerHTML = '';
                     var firstOpt = null;
-                    (d.projects || []).forEach(function(p) {
+                    var currentId = wizardCurrentProjectId();
+                    var projects = Array.isArray(d.projects) ? d.projects : [];
+                    projects.forEach(function(p) {
                         var pid = parseInt(p.id, 10) || 0;
-                        if (pid <= 0 || pid === postProjectCreateFlow.projectId) return;
+                        if (pid <= 0 || pid === currentId) return;
                         var opt = document.createElement('option');
                         opt.value = String(pid);
                         opt.textContent = p.name || ('Project ' + pid);
@@ -407,7 +458,7 @@
                         if (!firstOpt) firstOpt = opt;
                     });
                     var prev = postProjectCreateFlow.previousActiveProjectId;
-                    if (prev > 0 && prev !== postProjectCreateFlow.projectId) {
+                    if (prev > 0 && prev !== currentId) {
                         select.value = String(prev);
                     } else if (firstOpt) {
                         select.value = firstOpt.value;
@@ -449,17 +500,31 @@
             }
 
             function openPostCreatePurposeModal() {
-                resetPostCreatePurposeModal();
-                setPostCreateSubtitle('postCreatePurposeSubtitle');
-                setWizardStep('purposes');
-                openAppModal('appModalPostCreatePurpose');
+                return fetchHasPriorProjects().then(function(hasPrior) {
+                    if (!hasPrior) {
+                        runVendorRedundancyStep();
+                        return false;
+                    }
+                    resetPostCreatePurposeModal();
+                    setPostCreateSubtitle('postCreatePurposeSubtitle');
+                    setWizardStep('purposes');
+                    openAppModal('appModalPostCreatePurpose');
+                    return true;
+                });
             }
 
             function openPostCreateChatsModal() {
-                resetPostCreateChatsModal();
-                setPostCreateSubtitle('postCreateChatsSubtitle');
-                setWizardStep('chats');
-                openAppModal('appModalPostCreateChats');
+                return fetchHasPriorProjects().then(function(hasPrior) {
+                    if (!hasPrior) {
+                        runVendorRedundancyStep();
+                        return false;
+                    }
+                    resetPostCreateChatsModal();
+                    setPostCreateSubtitle('postCreateChatsSubtitle');
+                    setWizardStep('chats');
+                    openAppModal('appModalPostCreateChats');
+                    return true;
+                });
             }
 
             function openPostCreateInviteModal() {
@@ -702,7 +767,38 @@
                 });
             }
 
+            function unbindWizardCoachScrollSync() {
+                if (!wizardCoachScrollBound || !wizardCoachSyncHandler) {
+                    wizardCoachScrollBound = false;
+                    wizardCoachSyncHandler = null;
+                    return;
+                }
+                window.removeEventListener('scroll', wizardCoachSyncHandler, true);
+                window.removeEventListener('resize', wizardCoachSyncHandler);
+                document.removeEventListener('scroll', wizardCoachSyncHandler, true);
+                wizardCoachScrollBound = false;
+                wizardCoachSyncHandler = null;
+            }
+
+            function bindWizardCoachScrollSync() {
+                if (wizardCoachScrollBound) return;
+                wizardCoachSyncHandler = function() {
+                    var overlay = document.getElementById('wizardCoachOverlay');
+                    if (!overlay || !overlay.classList.contains('is-open')) return;
+                    var steps = WIZARD_COACH_STEPS;
+                    var idx = postProjectCreateFlow.tourIndex || 0;
+                    var step = steps[idx];
+                    if (!step) return;
+                    syncWizardCoachPosition(step);
+                };
+                window.addEventListener('scroll', wizardCoachSyncHandler, true);
+                window.addEventListener('resize', wizardCoachSyncHandler);
+                document.addEventListener('scroll', wizardCoachSyncHandler, true);
+                wizardCoachScrollBound = true;
+            }
+
             function closeWizardCoach() {
+                unbindWizardCoachScrollSync();
                 var overlay = document.getElementById('wizardCoachOverlay');
                 if (overlay) {
                     overlay.classList.remove('is-open');
@@ -710,8 +806,17 @@
                 }
             }
 
-            function positionWizardCoach(step) {
+            function ensureWizardCoachTargetVisible(step) {
+                if (!step || !step.selector) return null;
                 var target = document.querySelector(step.selector);
+                if (target && typeof target.scrollIntoView === 'function') {
+                    target.scrollIntoView({ block: 'center', inline: 'nearest' });
+                }
+                return target;
+            }
+
+            function syncWizardCoachPosition(step) {
+                var target = step && step.selector ? document.querySelector(step.selector) : null;
                 var spot = document.getElementById('wizardCoachSpot');
                 var bubble = document.getElementById('wizardCoachBubble');
                 var textEl = document.getElementById('wizardCoachText');
@@ -728,7 +833,6 @@
                     return true;
                 }
                 if (dim) dim.classList.remove('is-on');
-                target.scrollIntoView({ block: 'center', inline: 'nearest' });
                 var rect = target.getBoundingClientRect();
                 var pad = 6;
                 spot.style.display = 'block';
@@ -751,6 +855,14 @@
                 return true;
             }
 
+            function positionWizardCoach(step, opts) {
+                opts = opts || {};
+                if (opts.scrollIntoView !== false) {
+                    ensureWizardCoachTargetVisible(step);
+                }
+                return syncWizardCoachPosition(step);
+            }
+
             function renderWizardCoachStep() {
                 var steps = WIZARD_COACH_STEPS;
                 var idx = postProjectCreateFlow.tourIndex || 0;
@@ -767,7 +879,8 @@
                     overlay.classList.add('is-open');
                     overlay.setAttribute('aria-hidden', 'false');
                 }
-                positionWizardCoach(step);
+                bindWizardCoachScrollSync();
+                positionWizardCoach(step, { scrollIntoView: true });
                 var nextBtn = document.getElementById('wizardCoachNextBtn');
                 if (nextBtn) {
                     nextBtn.textContent = (idx >= steps.length - 1) ? 'Got it' : 'Next';
@@ -1319,13 +1432,6 @@
                         finishWizardTour();
                     });
                 }
-                window.addEventListener('resize', function() {
-                    var overlay = document.getElementById('wizardCoachOverlay');
-                    if (overlay && overlay.classList.contains('is-open')) {
-                        renderWizardCoachStep();
-                    }
-                });
-
                 var inviteNo = document.getElementById('postCreateInviteNoBtn');
                 var inviteYes = document.getElementById('postCreateInviteYesBtn');
                 if (inviteNo) {

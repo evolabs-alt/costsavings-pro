@@ -19,6 +19,11 @@ class AiService
         'cancel_steps' => 'Provide a practical cancellation playbook for this vendor: exact preparation checklist, account artifacts to save, cancellation path options, negotiation fallback, and post-cancellation validation steps. '
             . 'Always include a "Cancellation contacts" section listing the vendor\'s cancellation/support email address and phone number (plus the cancellation URL or in-app path when one exists). '
             . 'If a contact detail cannot be verified, say so explicitly instead of guessing.',
+        'negotiate_steps' => 'Provide a practical renegotiation playbook for this vendor to reduce cost or improve terms while keeping the relationship. '
+            . 'Include: leverage points (usage, alternatives, contract timing, volume), target ask and walk-away range, talking points and email/call script outline, '
+            . 'concession ideas to offer, timing strategy, and a short checklist of evidence to gather before the conversation. '
+            . 'Always include a "Negotiation contacts" section with the best sales/account-management email and phone when known (or say when unverified). '
+            . 'Be specific to this vendor and spend; do not invent contract facts that are not in the data.',
     ];
 
     /**

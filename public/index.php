@@ -1272,7 +1272,8 @@ foreach ($team_members_rows as $tmRow) {
             min-width: 0;
         }
 
-        .cost-calculator-grid .cancel-guidance-btn {
+        .cost-calculator-grid .cancel-guidance-btn,
+        .cost-calculator-grid .negotiate-guidance-btn {
             width: 28px;
             height: 28px;
             border: 1px solid #d7dce6;
@@ -1292,13 +1293,28 @@ foreach ($team_members_rows as $tmRow) {
             box-shadow: 0 6px 12px rgba(245, 158, 11, 0.22);
         }
 
-        .cost-calculator-grid .cancel-guidance-btn[hidden] {
+        .cost-calculator-grid .negotiate-guidance-btn:hover {
+            transform: translateY(-1px);
+            border-color: #0d9488;
+            box-shadow: 0 6px 12px rgba(13, 148, 136, 0.22);
+        }
+
+        .cost-calculator-grid .cancel-guidance-btn[hidden],
+        .cost-calculator-grid .negotiate-guidance-btn[hidden] {
             display: none;
         }
 
-        .cost-calculator-grid .cancel-guidance-icon {
+        .cost-calculator-grid .cancel-guidance-icon,
+        .cost-calculator-grid .negotiate-guidance-icon {
             font-size: 16px;
+        }
+
+        .cost-calculator-grid .cancel-guidance-icon {
             color: #f59e0b;
+        }
+
+        .cost-calculator-grid .negotiate-guidance-icon {
+            color: #0d9488;
         }
 
         .cost-calculator-grid .row-status .cancel-deadline-input,
@@ -5173,6 +5189,20 @@ foreach ($team_members_rows as $tmRow) {
             color: #d97706;
         }
 
+        .cost-calculator-grid .negotiate-guidance-btn:hover .negotiate-guidance-icon {
+            color: #0f766e;
+        }
+
+        .vendor-negotiate-ai-context {
+            border: 1px solid #e5e7eb;
+            border-radius: 10px;
+            padding: 10px 12px;
+            background: linear-gradient(135deg, #f0fdfa 0%, #f8fafc 100%);
+            color: #115e59;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
         .report-filters .column-toggle-btn:hover {
             border-color: var(--color-secondary);
         }
@@ -6345,6 +6375,10 @@ foreach ($team_members_rows as $tmRow) {
                     activeCancelGuidanceItemId = 0;
                     activeCancelGuidanceVendorName = '';
                 }
+                if (overlay.id === 'appModalNegotiateGuidance') {
+                    activeNegotiateGuidanceItemId = 0;
+                    activeNegotiateGuidanceVendorName = '';
+                }
                 if (overlay.id === 'appModalCsvAccounts') {
                     if (!postProjectCreateFlow.postCreateCsvImportInFlight) {
                         if (csvAccountPickerMode === 'mapped') {
@@ -7149,7 +7183,7 @@ foreach ($team_members_rows as $tmRow) {
             function resetQboExpenseVisibilityConsent() {
                 var visibilityCb = document.getElementById('qboExpenseVisibilityConsent');
                 if (visibilityCb) {
-                    visibilityCb.checked = false;
+                    visibilityCb.checked = true;
                 }
                 syncQboExpenseVisibilityConsent();
             }
@@ -7158,7 +7192,7 @@ foreach ($team_members_rows as $tmRow) {
                 qboWeeklyConsentCheckedOnOpen = false;
                 qboWeeklyConsentDirtyAgree = false;
                 if (cb) {
-                    cb.checked = false;
+                    cb.checked = true;
                 }
                 resetQboExpenseVisibilityConsent();
                 var fd = new FormData();
@@ -7168,14 +7202,14 @@ foreach ($team_members_rows as $tmRow) {
                     .then(function(d) {
                         var agreed = !!(d && d.success && d.agreed);
                         if (cb) {
-                            cb.checked = agreed;
+                            cb.checked = true;
                         }
                         qboWeeklyConsentCheckedOnOpen = agreed;
                         qboWeeklyConsentDirtyAgree = false;
                     })
                     .catch(function() {
                         if (cb) {
-                            cb.checked = false;
+                            cb.checked = true;
                         }
                         qboWeeklyConsentCheckedOnOpen = false;
                         qboWeeklyConsentDirtyAgree = false;
@@ -8411,6 +8445,8 @@ foreach ($team_members_rows as $tmRow) {
 
             let activeCancelGuidanceItemId = 0;
             let activeCancelGuidanceVendorName = '';
+            let activeNegotiateGuidanceItemId = 0;
+            let activeNegotiateGuidanceVendorName = '';
             const VENDOR_PAGE_SIZE_OPTIONS = [20, 50, 100, 500];
             let vendorPageSize = 20;
             let vendorCurrentPage = 1;
@@ -8711,6 +8747,7 @@ foreach ($team_members_rows as $tmRow) {
                         syncRowDeadlineVisibility(row);
                         syncRowRenegotiationFields(row);
                         syncRowCancellationGuidanceVisibility(row);
+                        syncRowNegotiationGuidanceVisibility(row);
                         if (payload.value === 'mark_for_cancellation') {
                             const dlIn = row.querySelector('.cancel-deadline-input');
                             if (dlIn && !dlIn.disabled && !dlIn.value) {
@@ -8987,6 +9024,9 @@ foreach ($team_members_rows as $tmRow) {
                             <button type="button" class="cancel-guidance-btn" aria-label="Show cancellation guidance" title="Show AI cancellation guidance for this vendor" hidden>
                                 <span class="material-symbols-outlined cancel-guidance-icon" aria-hidden="true">rule</span>
                             </button>
+                            <button type="button" class="negotiate-guidance-btn" aria-label="Show negotiation guidance" title="Show AI negotiation guidance for this vendor" hidden>
+                                <span class="material-symbols-outlined negotiate-guidance-icon" aria-hidden="true">handshake</span>
+                            </button>
                         </div>
                         <input type="date"
                                class="cancel-deadline-input row-status-deadline"
@@ -9028,6 +9068,7 @@ foreach ($team_members_rows as $tmRow) {
                 syncRowDeadlineVisibility(row);
                 syncRowRenegotiationFields(row);
                 syncRowCancellationGuidanceVisibility(row);
+                syncRowNegotiationGuidanceVisibility(row);
                 syncMemberStatusEditability(row);
                 syncMemberSpendFieldEditability(row);
                 const rowCheckbox = row.querySelector('.row-select-checkbox');
@@ -9952,6 +9993,13 @@ foreach ($team_members_rows as $tmRow) {
                 btn.hidden = (getRowStatus(row) !== 'mark_for_cancellation');
             }
 
+            function syncRowNegotiationGuidanceVisibility(row) {
+                if (!row) return;
+                const btn = row.querySelector('.negotiate-guidance-btn');
+                if (!btn) return;
+                btn.hidden = (getRowStatus(row) !== 'mark_for_renegotiation');
+            }
+
             const MEMBER_SPEND_LOCKED_TIP = 'Your role cannot change vendor, cost, or frequency';
             const VENDOR_NAME_LOCKED_TIP = 'Your role cannot rename vendor rows';
 
@@ -10002,6 +10050,7 @@ foreach ($team_members_rows as $tmRow) {
                 const negDate = row.querySelector('.negotiation-date-input');
                 const savingsIn = row.querySelector('.renegotiated-savings-input');
                 const guide = row.querySelector('.cancel-guidance-btn');
+                const negotiateGuide = row.querySelector('.negotiate-guidance-btn');
                 const lockedTip = 'Only the assigned manager can change status';
                 if (IS_ADMIN) {
                     if (statusSel) {
@@ -10023,6 +10072,10 @@ foreach ($team_members_rows as $tmRow) {
                     if (guide) {
                         guide.disabled = false;
                         guide.removeAttribute('title');
+                    }
+                    if (negotiateGuide) {
+                        negotiateGuide.disabled = false;
+                        negotiateGuide.removeAttribute('title');
                     }
                     return;
                 }
@@ -10073,6 +10126,14 @@ foreach ($team_members_rows as $tmRow) {
                         guide.title = lockedTip;
                     } else {
                         guide.removeAttribute('title');
+                    }
+                }
+                if (negotiateGuide) {
+                    negotiateGuide.disabled = locked;
+                    if (locked) {
+                        negotiateGuide.title = lockedTip;
+                    } else {
+                        negotiateGuide.removeAttribute('title');
                     }
                 }
             }
@@ -10521,6 +10582,7 @@ foreach ($team_members_rows as $tmRow) {
                                     syncRowDeadlineVisibility(lastRow);
                                     syncRowRenegotiationFields(lastRow);
                                     syncRowCancellationGuidanceVisibility(lastRow);
+                                    syncRowNegotiationGuidanceVisibility(lastRow);
                                     syncMemberStatusEditability(lastRow);
                                     syncMemberSpendFieldEditability(lastRow);
 
@@ -10643,6 +10705,7 @@ foreach ($team_members_rows as $tmRow) {
                         syncRowDeadlineVisibility(row);
                         syncRowRenegotiationFields(row);
                         syncRowCancellationGuidanceVisibility(row);
+                        syncRowNegotiationGuidanceVisibility(row);
                         const newStatus = getRowStatus(row);
                         if (newStatus === 'mark_for_cancellation' && dlIn && !dlIn.value) {
                             dlIn.value = getEndOfCurrentMonthIsoDate();
@@ -10741,6 +10804,7 @@ foreach ($team_members_rows as $tmRow) {
                 const rawBtn = row.querySelector('.vendor-raw-btn');
                 const chatBtn = row.querySelector('.vendor-chat-btn');
                 const cancelGuideBtn = row.querySelector('.cancel-guidance-btn');
+                const negotiateGuideBtn = row.querySelector('.negotiate-guidance-btn');
                 if (!rawBtn || !vendorInput) return;
                 const idVal = idEl && idEl.value ? parseInt(idEl.value, 10) : 0;
                 const vendorName = vendorInput.value ? vendorInput.value.trim() : '';
@@ -10772,6 +10836,10 @@ foreach ($team_members_rows as $tmRow) {
                 if (cancelGuideBtn) {
                     cancelGuideBtn.setAttribute('data-vendor-item-id', idVal > 0 ? String(idVal) : '');
                     cancelGuideBtn.setAttribute('data-vendor-name', enabled ? vendorName : '');
+                }
+                if (negotiateGuideBtn) {
+                    negotiateGuideBtn.setAttribute('data-vendor-item-id', idVal > 0 ? String(idVal) : '');
+                    negotiateGuideBtn.setAttribute('data-vendor-name', enabled ? vendorName : '');
                 }
             }
             
@@ -11135,6 +11203,13 @@ foreach ($team_members_rows as $tmRow) {
                             const row = cancelGuideBtn.closest('tr');
                             if (!row) return;
                             openCancelGuidanceModalForRow(row);
+                            return;
+                        }
+                        const negotiateGuideBtn = e.target.closest('.negotiate-guidance-btn');
+                        if (negotiateGuideBtn) {
+                            const row = negotiateGuideBtn.closest('tr');
+                            if (!row) return;
+                            openNegotiateGuidanceModalForRow(row);
                         }
                     });
                 }
@@ -11744,6 +11819,80 @@ foreach ($team_members_rows as $tmRow) {
                 if (cancelGuidanceRetryBtn) {
                     cancelGuidanceRetryBtn.addEventListener('click', function() {
                         fetchCancelGuidanceForActiveRow();
+                    });
+                }
+                function setNegotiateGuidanceLoading(messageHtml) {
+                    var body = document.getElementById('negotiateGuidanceBody');
+                    var retryBtn = document.getElementById('negotiateGuidanceRetryBtn');
+                    if (body) body.innerHTML = messageHtml;
+                    if (retryBtn) retryBtn.disabled = true;
+                }
+                function setNegotiateGuidanceReady(html) {
+                    var body = document.getElementById('negotiateGuidanceBody');
+                    var retryBtn = document.getElementById('negotiateGuidanceRetryBtn');
+                    if (body) body.innerHTML = html;
+                    if (retryBtn) retryBtn.disabled = false;
+                }
+                function fetchNegotiateGuidanceForActiveRow() {
+                    if (!activeNegotiateGuidanceItemId) {
+                        setNegotiateGuidanceReady('<p>No vendor row selected.</p>');
+                        return;
+                    }
+                    setNegotiateGuidanceLoading('<p>Generating AI negotiation guidance...</p>');
+                    var fd = new FormData();
+                    fd.append('action', 'ai_ask');
+                    fd.append('preset', 'negotiate_steps');
+                    fd.append('question', '');
+                    fd.append('focus_item_id', String(activeNegotiateGuidanceItemId));
+                    fetch(window.location.href, { method: 'POST', body: fd })
+                        .then(function(r) { return r.json(); })
+                        .then(function(d) {
+                            updateAiUsageBar(d || {});
+                            if (!d || !d.success) {
+                                var msg = '<p>' + aiEscapeHtml((d && d.error) || 'Could not load negotiation guidance.') + '</p>';
+                                setNegotiateGuidanceReady(msg);
+                                showSnackbar((d && d.error) || 'Could not load negotiation guidance.', 'error');
+                                return;
+                            }
+                            setNegotiateGuidanceReady(d.reply || '<p>No guidance returned.</p>');
+                        })
+                        .catch(function() {
+                            setNegotiateGuidanceReady('<p>Could not load negotiation guidance.</p>');
+                            showSnackbar('Could not load negotiation guidance.', 'error');
+                        });
+                }
+                function openNegotiateGuidanceModalForRow(row) {
+                    if (!row) return;
+                    var status = getRowStatus(row);
+                    if (status !== 'mark_for_renegotiation') {
+                        showSnackbar('Guidance is only available for Mark for Renegotiation.', 'info');
+                        return;
+                    }
+                    var idEl = row.querySelector('.row-db-id');
+                    var vendorInput = row.querySelector('input[name="vendor[]"]');
+                    var vendorItemId = idEl && idEl.value ? parseInt(idEl.value, 10) : 0;
+                    var vendorName = vendorInput ? vendorInput.value.trim() : '';
+                    if (!vendorItemId) {
+                        showSnackbar('Save this vendor row first to get negotiation guidance.', 'info');
+                        return;
+                    }
+                    var overlay = document.getElementById('appModalNegotiateGuidance');
+                    var title = document.getElementById('appModalNegotiateGuidanceTitle');
+                    var context = document.getElementById('negotiateGuidanceContext');
+                    if (!overlay) return;
+                    activeNegotiateGuidanceItemId = vendorItemId;
+                    activeNegotiateGuidanceVendorName = vendorName || '';
+                    if (title) title.textContent = 'Negotiation Guidance - ' + (vendorName || ('Vendor #' + vendorItemId));
+                    if (context) context.textContent = vendorName
+                        ? ('Vendor: ' + vendorName)
+                        : ('Vendor item #' + vendorItemId);
+                    openAppModal(overlay);
+                    fetchNegotiateGuidanceForActiveRow();
+                }
+                var negotiateGuidanceRetryBtn = document.getElementById('negotiateGuidanceRetryBtn');
+                if (negotiateGuidanceRetryBtn) {
+                    negotiateGuidanceRetryBtn.addEventListener('click', function() {
+                        fetchNegotiateGuidanceForActiveRow();
                     });
                 }
                 function updateAiUsageBar(d) {
@@ -12372,7 +12521,7 @@ foreach ($team_members_rows as $tmRow) {
                     </label>
                     <p style="margin:0;font-size:14px;line-height:1.4;color:#4B5563;">You're just starting your project today. What date is the deadline for the project?</p>
                     <input type="hidden" id="projectWizardStartDate" value="">
-                    <label>Completion date
+                    <label>Target Completion Date
                         <input type="date" id="projectWizardEndDate">
                     </label>
                     <div style="display:flex;gap:8px;justify-content:flex-end;">
@@ -12886,12 +13035,12 @@ foreach ($team_members_rows as $tmRow) {
             <div class="app-modal-body">
                 <p style="margin:0 0 12px;font-size:14px;color:#4b5563;line-height:1.5;">Select the date range of transactions to import from QuickBooks Online (max 24 months).</p>
                 <label class="checkbox-label" style="margin:0 0 12px;">
-                    <input type="checkbox" id="qboExpenseVisibilityConsent" required>
+                    <input type="checkbox" id="qboExpenseVisibilityConsent" required checked>
                     <span><?php echo htmlspecialchars($expense_visibility_notice); ?></span>
                 </label>
                 <label class="checkbox-label" style="margin:12px 0 16px;">
-                    <input type="checkbox" id="qboWeeklyImportConsent">
-                    <span>I agree for Savvy Saver to make automated weekly transactions imports for purposes of notifying me of important updates. This will not affect the project content and setup.</span>
+                    <input type="checkbox" id="qboWeeklyImportConsent" checked>
+                    <span>I agree for Savvy Saver to make automated weekly transactions imports for purposes of notifying me of important updates. This will not affect the project content and setup. 👍 <span style="color:#16a34a;font-weight:600;">Recommended</span></span>
                 </label>
                 <div style="display:grid;gap:12px;max-width:360px;">
                     <label style="display:grid;gap:6px;font-size:14px;">
@@ -13071,6 +13220,26 @@ foreach ($team_members_rows as $tmRow) {
                     </div>
                     <div class="vendor-cancel-ai-actions">
                         <button type="button" id="cancelGuidanceRetryBtn" class="btn-secondary">Refresh Guidance</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="app-modal-overlay" id="appModalNegotiateGuidance" role="dialog" aria-modal="true" aria-labelledby="appModalNegotiateGuidanceTitle" aria-hidden="true">
+        <div class="app-modal" tabindex="-1">
+            <div class="app-modal-header">
+                <h2 id="appModalNegotiateGuidanceTitle">Negotiation Guidance</h2>
+                <button type="button" class="app-modal-close" aria-label="Close">&times;</button>
+            </div>
+            <div class="app-modal-body">
+                <div class="vendor-cancel-ai-shell">
+                    <div id="negotiateGuidanceContext" class="vendor-negotiate-ai-context">Select a vendor row marked for renegotiation.</div>
+                    <div id="negotiateGuidanceBody" class="vendor-cancel-ai-content" aria-live="polite">
+                        <p>AI negotiation guidance will appear here.</p>
+                    </div>
+                    <div class="vendor-cancel-ai-actions">
+                        <button type="button" id="negotiateGuidanceRetryBtn" class="btn-secondary">Refresh Guidance</button>
                     </div>
                 </div>
             </div>
