@@ -138,10 +138,13 @@ class FrequencyPatternService
         $amountMax = max($amounts);
         $amountIrregular = $amountMin !== $amountMax;
 
-        $costPerPeriod = 0.0;
-        $annual = 0.0;
-        if ($frequency !== 'irregular' && !$amountIrregular) {
+        if ($amountIrregular) {
+            $costPerPeriod = ($amountMin + $amountMax) / 2.0;
+        } else {
             $costPerPeriod = $amountMax;
+        }
+        $annual = 0.0;
+        if ($frequency !== 'irregular') {
             $annual = $costPerPeriod * self::annualMultiplier($frequency);
         }
 

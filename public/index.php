@@ -9139,10 +9139,26 @@ foreach ($team_members_rows as $tmRow) {
             function syncAmountRangeHintVisibility(row) {
                 const hint = row.querySelector('.amount-range-hint');
                 if (!hint) return;
-                const costInput = row.querySelector('.cost-input');
-                const cost = costInput ? parseMoneyInput(costInput.value) : 0;
                 const hasRange = row.dataset.amountMin !== undefined && row.dataset.amountMax !== undefined;
-                hint.hidden = !(hasRange && cost === 0);
+                hint.hidden = !hasRange;
+            }
+
+            function resolveDisplayCostPerPeriod(costPerPeriod, amountMin, amountMax) {
+                const cost = Number(costPerPeriod);
+                if (Number.isFinite(cost) && cost !== 0) {
+                    return cost;
+                }
+                const hasMin = amountMin !== null && amountMin !== undefined && amountMin !== '';
+                const hasMax = amountMax !== null && amountMax !== undefined && amountMax !== '';
+                if (!hasMin || !hasMax) {
+                    return 0;
+                }
+                const minN = Number(amountMin);
+                const maxN = Number(amountMax);
+                if (!Number.isFinite(minN) || !Number.isFinite(maxN)) {
+                    return 0;
+                }
+                return (minN + maxN) / 2;
             }
             
             function calculateAnnualCost(event) {
@@ -10517,7 +10533,14 @@ foreach ($team_members_rows as $tmRow) {
                                         setVendorChatTaggedState(cbtn, tch);
                                     }
 
-                                    if (costInput) costInput.value = Number(item.cost_per_period) !== 0 ? formatCostInputValue(item.cost_per_period) : '';
+                                    if (costInput) {
+                                        const displayCost = resolveDisplayCostPerPeriod(
+                                            item.cost_per_period,
+                                            item.amount_min,
+                                            item.amount_max
+                                        );
+                                        costInput.value = displayCost !== 0 ? formatCostInputValue(displayCost) : '';
+                                    }
                                     setAmountRangeHint(lastRow, item.amount_min, item.amount_max);
                                     if (frequencySelect) {
                                         const freqVal = normalizeFrequencyClient(item.frequency || '');
